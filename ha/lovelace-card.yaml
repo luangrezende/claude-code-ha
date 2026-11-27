@@ -1,0 +1,23 @@
+# Option B: a plain Lovelace markdown card, no custom page. Paste into a dashboard's raw configuration
+# editor. Replace sensor.claude_code_main with your machine's sensor.
+type: markdown
+title: Claude Code
+content: >
+  {% set e = 'sensor.claude_code_main' %}
+  {% set today = state_attr(e, 'today') %}
+  {% set status = state_attr(e, 'status') %}
+  **{{ states(e) }}** working now, last report {{ state_attr(e, 'sent_at') }}
+
+  {% for s in state_attr(e, 'sessions') or [] %}
+  - {{ s.project }} · {{ s.model }} · {{ s.text }} · context {{ (s.ctx / 1000) | round(0) }}k
+  {% endfor %}
+
+  Today: {{ today.sessions if today else 0 }} sessions,
+  {{ today.messages if today else 0 }} messages,
+  {{ today.outputTokens if today else 0 }} output tokens
+
+  {% if status and status.level != 'ok' %}
+  Anthropic status: **{{ status.level }}**
+  {% for i in status.incidents %}- {{ i.name }} ({{ i.state }})
+  {% endfor %}
+  {% endif %}

@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=960,height=480,initial-scale=1">
+<title>Claude Code</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#0e0f11;color:#f2f2f0;
+  font-family:Inter,system-ui,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+.screen{display:flex;width:100vw;height:100vh;padding:3.4vw 3.4vw 3vw}
+.left{flex:0 0 36%;display:flex;flex-direction:column;justify-content:space-between;padding-right:3vw}
+.clock{font-size:10.5vw;font-weight:300;letter-spacing:-.03em;line-height:.95}
+.date{font-size:1.6vw;color:#8a8b90;margin-top:1.2vw}
+.label{font-size:1.05vw;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#6f7076;margin-bottom:1vw}
+.today{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1.2vw}
+.num{font-size:2.6vw;font-weight:500;line-height:1.1}
+.legend{font-size:1.05vw;color:#8a8b90;margin-top:.3vw}
+.right{flex:1;border-left:1px solid #24262b;padding-left:3vw;display:flex;flex-direction:column;min-width:0}
+.sessions{flex:1;min-height:0;display:flex;flex-direction:column;gap:1.4vw;overflow:hidden}
+.session .l1{display:flex;align-items:center;gap:.8vw}
+.dot{width:.9vw;height:.9vw;border-radius:50%;flex:none}
+.working{background:#4ade80;animation:pulse 1.6s ease-in-out infinite}
+.waiting{background:#f5b342}.idle{background:#55565c}
+@keyframes pulse{50%{opacity:.35}}
+.project{font-size:1.55vw;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.model{margin-left:auto;font-size:1.15vw;color:#8a8b90;white-space:nowrap}
+.machine{flex:none;font-size:1vw;font-weight:500;color:#a6a7ad;border:1px solid #33353b;border-radius:.4vw;padding:.1vw .6vw}
+.title{font-size:1.2vw;color:#a6a7ad;margin:.25vw 0 0 1.7vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.l3{display:flex;justify-content:space-between;margin:.2vw 0 0 1.7vw;font-size:1.2vw;color:#8a8b90}
+.l3 .state{color:#d6d7db}
+.ctx.warn{color:#f5b342}
+.empty{font-size:1.3vw;color:#55565c}
+.notice{font-size:1.05vw;color:#f5b342;min-height:1.3vw;margin-bottom:1vw}
+.middle{flex:1;display:flex;flex-direction:column;justify-content:center;gap:1.5vw;min-height:0}
+.card{border-left:.35vw solid;padding:.3vw 0 .3vw 1.2vw}
+.card .t{font-size:1.6vw;font-weight:600;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.card .d{font-size:1.15vw;color:#8a8b90;margin-top:.3vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-wait{border-color:#f5b342}.c-wait .t{color:#f5b342}
+.c-warn{border-color:#f5b342}.c-bad{border-color:#f05d4f}.c-bad .t{color:#f05d4f}
+@media (prefers-reduced-motion:reduce){.working{animation:none}}
+</style>
+</head>
+<body>
+<div class="screen">
+  <div class="left">
+    <div>
+      <div class="clock" id="clock">--:--</div>
+      <div class="date" id="date"></div>
+    </div>
+    <div class="middle" id="middle"></div>
+    <div id="today"></div>
+  </div>
+  <div class="right">
+    <div class="notice" id="notice"></div>
+    <div class="label">Now</div>
+    <div class="sessions" id="sessions"></div>
+  </div>
+</div>
+<script type="module">
+import { prepareScreen, combineSensors, limitSessions } from './claude-code.js';
+
+const ENTITY_PREFIX = 'sensor.claude_code';
+const MAX_ROWS = 5;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// Browser time zone by default. Some kiosk browsers (for example the one behind a smart display's
+// dashboard casting) run in UTC: pass ?tz=Area/City in the URL to override.
+const TZ = (() => {
+  const asked = new URLSearchParams(location.search).get('tz');
+  try { if (asked) { new Intl.DateTimeFormat('en-GB', { timeZone: asked }); return asked; } } catch { /* invalid */ }
+  return Intl.DateTimeFormat().resolvedOptions().timeZone;
+})();
+
+function clock() {
+  const d = new Date();
+  $('clock').textContent = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: TZ });
+  $('date').textContent = d.toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long', timeZone: TZ });
+}
+
+// sensor.claude_code_<label>: one per machine.
+const isOurs = (id) => id === ENTITY_PREFIX || id.startsWith(`${ENTITY_PREFIX}_`);
+
+// Reads the state from the Home Assistant frontend that hosts this page (same origin); no token of its own.
+async function readSensor() {
+  try {
+    const hass = window.parent?.document?.querySelector('home-assistant')?.hass;
+    if (hass?.states) {
+      if (hass.connected === false) return { ok: false, sensor: null };
+      const all = Object.keys(hass.states).filter(isOurs).map((id) => hass.states[id]);
+      return { ok: true, sensor: combineSensors(all, new Date(), TZ) };
+    }
+  } catch { /* not inside Home Assistant */ }
+  return { ok: false, sensor: null };
+}
+
+const htmlToday = (t) => (t ? `
+  <div class="label">Today</div>
+  <div class="today">
+    <div><div class="num">${esc(t.sessions)}</div><div class="legend">sessions</div></div>
+    <div><div class="num">${esc(t.messages)}</div><div class="legend">replies</div></div>
+    <div><div class="num">${esc(t.tokens)}</div><div class="legend">tokens out</div></div>
+  </div>` : '');
+
+const htmlSessions = (list) => {
+  if (!list.length) return '<div class="empty">no active sessions</div>';
+  const { visible, extrasText } = limitSessions(list, MAX_ROWS);
+  return visible.map((s) => `
+  <div class="session">
+    <div class="l1"><span class="dot ${esc(s.state)}"></span>${s.machine ? `<span class="machine">${esc(s.machine)}</span>` : ''}
+    <span class="project">${esc(s.project)}</span><span class="model">${esc(s.model)}</span></div>
+    ${s.title && s.title !== s.project ? `<div class="title">${esc(s.title)}</div>` : ''}
+    <div class="l3"><span class="state">${esc(s.text)}</span><span class="ctx ${s.ctxColor}">context ${esc(s.ctxText)}</span></div>
+  </div>`).join('') + (extrasText ? `<div class="empty">${esc(extrasText)}</div>` : '');
+};
+
+const htmlMiddle = (t) => [
+  t.status ? `<div class="card c-${t.status.color}"><div class="t">${esc(t.status.title)}</div><div class="d">${esc(t.status.detail)}</div></div>` : '',
+  t.waiting ? `<div class="card c-wait"><div class="t">${esc(t.waiting.title)}</div><div class="d">${esc(t.waiting.detail)}</div></div>` : '',
+].join('');
+
+let previous = '';
+async function refresh() {
+  const { ok, sensor } = await readSensor();
+  let html;
+  if (!ok) {
+    html = { notice: 'no connection to Home Assistant', today: '', middle: '', sessions: '' };
+  } else {
+    const t = prepareScreen(sensor, new Date(), TZ);
+    html = { notice: t.notice ?? '', today: htmlToday(t.today), middle: htmlMiddle(t), sessions: t.notice ? '' : htmlSessions(t.sessions) };
+  }
+  const json = JSON.stringify(html);
+  if (json === previous) return;
+  previous = json;
+  $('notice').textContent = html.notice;
+  $('today').innerHTML = html.today;
+  $('middle').innerHTML = html.middle;
+  $('sessions').innerHTML = html.sessions;
+}
+
+clock();
+setInterval(clock, 1000);
+refresh();
+setInterval(refresh, 1000);
+</script>
+</body>
+</html>

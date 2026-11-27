@@ -1,0 +1,30 @@
+# Add to your Home Assistant configuration.yaml (merge with existing `template:` and `recorder:` keys).
+# One block per machine: each collector posts to its own webhook and gets its own sensor.
+# Generate a webhook id, for example: node -e "console.log(crypto.randomUUID())"
+# and put it in secrets.yaml as claude_code_webhook_main.
+template:
+  - trigger:
+      - trigger: webhook
+        webhook_id: !secret claude_code_webhook_main
+        allowed_methods: [POST]
+        local_only: true
+    sensor:
+      - name: Claude Code main
+        unique_id: claude_code_main
+        default_entity_id: sensor.claude_code_main
+        unit_of_measurement: sessions
+        icon: mdi:robot
+        state: "{{ trigger.json.state | int(0) }}"
+        attributes:
+          machine: "{{ trigger.json.machine }}"
+          version: "{{ trigger.json.version }}"
+          sessions: "{{ trigger.json.sessions }}"
+          today: "{{ trigger.json.today }}"
+          status: "{{ trigger.json.status }}"
+          sent_at: "{{ trigger.json.sent_at }}"
+
+# The sensor changes every few seconds; keep it out of the history database.
+recorder:
+  exclude:
+    entity_globs:
+      - sensor.claude_code_*

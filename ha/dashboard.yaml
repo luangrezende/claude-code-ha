@@ -1,0 +1,18 @@
+# Option A: full-screen panel with the bundled page (copy ha/www/* to <config>/www/).
+# Register it in configuration.yaml:
+#   lovelace:
+#     dashboards:
+#       lovelace-claude-code:
+#         mode: yaml
+#         filename: claude-code-dashboard.yaml
+#         title: Claude Code
+#         icon: mdi:robot
+#         show_in_sidebar: true
+views:
+  - title: Claude Code
+    path: claude-code
+    type: panel
+    cards:
+      - type: iframe
+        url: /local/claude-code.html
+        aspect_ratio: "2:1"
