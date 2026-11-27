@@ -6,7 +6,9 @@ having an incident, on a Home Assistant dashboard (a wall tablet, an Echo Show, 
 A small Node.js collector runs in the background on each PC, reads Claude Code's local session files, and posts a
 summary to a Home Assistant webhook on your LAN. Home Assistant turns it into `sensor.claude_code_<label>`.
 
-> Screenshot: add `docs/screenshot.png` here (the bundled page at 960x480).
+![The bundled page on a 1024x600 screen: clock, a session waiting for you, today's totals, and the live sessions of two machines](docs/screenshot.png)
+
+*Sample data from two machines.*
 
 ## What it shows
 
