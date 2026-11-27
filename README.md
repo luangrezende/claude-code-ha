@@ -33,8 +33,9 @@ It does not show plan usage limits or costs.
 
 - Node.js 20 or newer. No npm dependencies.
 - Home Assistant with webhooks reachable from the PC.
-- Windows for the installer (`install-task.ps1`). The collector itself also runs on macOS and Linux
-  (`node src/collector.mjs`), only without the Windows-specific process start-time check.
+- Windows for the installer (`install-task.ps1`). The collector itself (`node src/collector.mjs`) has no
+  Windows-only dependency besides an optional process start-time check, so it should run on macOS and Linux too,
+  but it has only been used on Windows so far.
 
 ## Home Assistant setup
 
