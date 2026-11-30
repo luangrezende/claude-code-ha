@@ -91,14 +91,27 @@ test('subagent lines change neither state nor model', () => {
 
 test('today: messages deduplicated by id and output tokens use the largest value', () => {
   const s = build([user(0), asst(5, { id: 'a', out: 10 }), asst(6, { id: 'a', out: 120, tool: 'Bash' }), user(7), asst(9, { id: 'b', out: 30, stop: 'end_turn' })]);
-  assert.deepEqual(todayStats([s], at(20)), { sessions: 1, messages: 2, outputTokens: 150 });
+  const { byHour, ...today } = todayStats([s], at(20));
+  assert.deepEqual(today, { sessions: 1, messages: 2, outputTokens: 150 });
+  assert.equal(byHour.length, 24);
+  assert.equal(byHour.reduce((a, b) => a + b, 0), 150);
 });
 
 test('today ignores earlier days and sessions with no activity today', () => {
   const yesterday = (sec) => new Date(T0 - 86400e3 + sec * 1000).toISOString();
   const old = build([{ ...asst(0, { id: 'v', out: 999 }), timestamp: yesterday(0) }]);
   const fresh = build([asst(0, { id: 'n', out: 5 })]);
-  assert.deepEqual(todayStats([old, fresh], at(20)), { sessions: 1, messages: 1, outputTokens: 5 });
+  const { byHour, ...today } = todayStats([old, fresh], at(20));
+  assert.deepEqual(today, { sessions: 1, messages: 1, outputTokens: 5 });
+  assert.equal(byHour.reduce((a, b) => a + b, 0), 5);
+});
+
+test('today by hour: tokens land in the local hour the reply started', () => {
+  const s = build([asst(0, { id: 'a', out: 10 }), asst(3600, { id: 'b', out: 30 }), asst(3700, { id: 'b', out: 40 })]);
+  const { byHour } = todayStats([s], at(3800));
+  const h0 = new Date(T0).getHours();
+  assert.equal(byHour[h0], 10);
+  assert.equal(byHour[(h0 + 1) % 24], 40);
 });
 
 test('project is the folder where the session started, not the last cd', () => {

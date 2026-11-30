@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { prepareScreen, combineSensors, limitSessions, compact } from '../ha/www/claude-code.js';
+import { prepareScreen, combineSensors, compact, hoursOfDay } from '../ha/www/claude-code.js';
 
 const TZ = 'America/Sao_Paulo';
 // Monday 2026-11-23 16:50 in Sao Paulo
@@ -12,12 +12,6 @@ const sensor = (attrs = {}) => ({ state: '1', attributes: { sent_at: '2026-11-23
 const M = (machine, attrs) => sensor({ machine, ...attrs });
 const TODAY = (n) => ({ sessions: n, messages: n * 10, outputTokens: n * 1000, day: '2026-11-23' });
 
-test('limitSessions: up to the max, the rest becomes a count', () => {
-  assert.deepEqual(limitSessions([1, 2, 3], 4), { visible: [1, 2, 3], extras: 0, extrasText: '' });
-  assert.deepEqual(limitSessions([1, 2, 3, 4, 5], 4), { visible: [1, 2, 3], extras: 2, extrasText: '+2 other sessions' });
-  assert.deepEqual(limitSessions([1, 2, 3, 4], 3), { visible: [1, 2], extras: 2, extrasText: '+2 other sessions' });
-});
-
 test('compact numbers', () => {
   assert.deepEqual([950, 191002, 1_234_567, 'x'].map(compact), ['950', '191k', '1.2M', '0']);
 });
@@ -28,9 +22,10 @@ test('no sensor yet', () => {
   assert.deepEqual(t.sessions, []);
 });
 
-test('sessions: context in k and amber from 200k', () => {
-  const t = prepareScreen(sensor({ sessions: [S(), S({ ctx: 200000 }), S({ ctx: 1_234_567 })] }), NOW, TZ);
-  assert.deepEqual(t.sessions.map((s) => [s.ctxText, s.ctxColor]), [['191k', 'ok'], ['200k', 'warn'], ['1.2M', 'warn']]);
+test('sessions: context in k, amber from 200k, red from 500k, percent of 1M', () => {
+  const t = prepareScreen(sensor({ sessions: [S(), S({ ctx: 200000 }), S({ ctx: 500000 }), S({ ctx: 1_234_567 })] }), NOW, TZ);
+  assert.deepEqual(t.sessions.map((s) => [s.ctxText, s.ctxColor, s.ctxPct]),
+    [['191k', 'ok', 19], ['200k', 'warn', 20], ['500k', 'bad', 50], ['1.2M', 'bad', 100]]);
   assert.equal(t.sessions[0].text, 'running command');
 });
 
@@ -46,7 +41,7 @@ test('a session waiting for 40 min stays in the list (up to 60)', () => {
 
 test('today is formatted', () => {
   const t = prepareScreen(sensor({ today: { sessions: 8, messages: 2020, outputTokens: 1536163, day: '2026-11-23' } }), NOW, TZ);
-  assert.deepEqual(t.today, { sessions: '8', messages: '2,020', tokens: '1.5M' });
+  assert.deepEqual(t.today, { sessions: '8', messages: '2,020', tokens: '1.5M', hours: [] });
 });
 
 test('today from another day is hidden', () => {
@@ -78,12 +73,12 @@ test('waiting: counts sessions and shows the oldest', () => {
     S({ state: 'working', project: 'b' }),
     S({ state: 'waiting', project: 'c', last: '2026-11-23T19:20:00Z' }),
   ] }), NOW, TZ);
-  assert.deepEqual(t.waiting, { title: '2 sessions waiting for you', detail: 'c · 30 min ago' });
+  assert.deepEqual(t.waiting, { count: 2, title: '2 sessions waiting for you', detail: 'c · 30 min ago' });
 });
 
 test('waiting: singular, and null when nothing is waiting', () => {
   const one = prepareScreen(sensor({ sessions: [S({ state: 'waiting', project: 'a', last: '2026-11-23T19:49:30Z' })] }), NOW, TZ);
-  assert.deepEqual(one.waiting, { title: '1 session waiting for you', detail: 'a · now' });
+  assert.deepEqual(one.waiting, { count: 1, title: '1 session waiting for you', detail: 'a · now' });
   assert.equal(prepareScreen(sensor({ sessions: [S()] }), NOW, TZ).waiting, null);
 });
 
@@ -94,12 +89,12 @@ test('status ok is not shown', () => {
 
 test('status with an incident shows the first one and its state', () => {
   const t = prepareScreen(sensor({ status: { level: 'major', incidents: [{ name: 'Elevated errors', state: 'investigating' }], degraded: [{ name: 'API', status: 'down' }] } }), NOW, TZ);
-  assert.deepEqual(t.status, { color: 'bad', title: 'Elevated errors', detail: 'investigating · API down' });
+  assert.deepEqual(t.status, { color: 'bad', short: 'API down · 1 incident', title: 'Elevated errors', detail: 'investigating · API down' });
 });
 
 test('status with only a slow component', () => {
   const t = prepareScreen(sensor({ status: { level: 'partial', incidents: [], degraded: [{ name: 'Claude Code', status: 'slow' }] } }), NOW, TZ);
-  assert.deepEqual(t.status, { color: 'warn', title: 'Claude Code slow', detail: 'status.claude.com' });
+  assert.deepEqual(t.status, { color: 'warn', short: 'Claude Code slow', title: 'Claude Code slow', detail: 'status.claude.com' });
 });
 
 test('attributes delivered as JSON strings also work', () => {
@@ -114,7 +109,40 @@ test('combine: sessions of live machines together, labeled, most recent first', 
     M('laptop', { sessions: [S({ project: 'b', last: '2026-11-23T19:48:00Z' })], today: TODAY(3) }),
   ], NOW, TZ);
   assert.deepEqual(c.attributes.sessions.map((s) => [s.project, s.machine]), [['b', 'laptop'], ['a', 'main']]);
-  assert.deepEqual(c.attributes.today, { sessions: 5, messages: 50, outputTokens: 5000, day: '2026-11-23' });
+  const { byHour, ...today } = c.attributes.today;
+  assert.deepEqual(today, { sessions: 5, messages: 50, outputTokens: 5000, day: '2026-11-23' });
+  assert.deepEqual(byHour, new Array(24).fill(0));
+});
+
+test('combine: output tokens per hour add up hour by hour across machines', () => {
+  const bh = (h, v) => Object.assign(new Array(24).fill(0), { [h]: v });
+  const c = combineSensors([M('main', { today: { ...TODAY(1), byHour: bh(10, 100) } }), M('laptop', { today: { ...TODAY(1), byHour: bh(10, 50) } })], NOW, TZ);
+  assert.equal(c.attributes.today.byHour[10], 150);
+});
+
+test('combine: machines with online/offline, only when there is more than one', () => {
+  const c = combineSensors([M('main'), M('laptop', { sent_at: '2026-11-23T18:00:00Z' })], NOW, TZ);
+  assert.deepEqual(c.attributes.machines, [{ name: 'laptop', online: false }, { name: 'main', online: true }]);
+  assert.deepEqual(combineSensors([M('main')], NOW, TZ).attributes.machines, []);
+});
+
+test('hoursOfDay: height relative to the peak, current hour marked, future blank', () => {
+  const v = Object.assign(new Array(24).fill(0), { 9: 50, 10: 200, 11: 100 });
+  assert.deepEqual(hoursOfDay(v, 11).slice(9, 13),
+    [{ height: 25, when: 'past' }, { height: 100, when: 'past' }, { height: 50, when: 'now' }, { height: 0, when: 'future' }]);
+  assert.deepEqual(hoursOfDay([1, 2], 3), []);
+});
+
+test('today: output tokens per hour become bars in the page time zone', () => {
+  const byHour = Object.assign(new Array(24).fill(0), { 16: 10 });
+  const t = prepareScreen(sensor({ today: { ...TODAY(1), byHour } }), NOW, TZ);
+  assert.equal(t.today.hours.length, 24);
+  assert.deepEqual(t.today.hours[16], { height: 100, when: 'now' });
+});
+
+test('counts of sessions by state', () => {
+  const t = prepareScreen(sensor({ sessions: [S(), S(), S({ state: 'waiting' }), S({ state: 'idle' })] }), NOW, TZ);
+  assert.deepEqual(t.counts, { working: 2, waiting: 1 });
 });
 
 test('combine: a stopped (switched off) machine disappears; its Today still adds up', () => {

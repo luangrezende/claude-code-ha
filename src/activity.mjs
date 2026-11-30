@@ -52,9 +52,10 @@ export function applyLine(s, l) {
 
   // A message is logged several times while streaming; the largest output count per id wins.
   if (l.type === 'assistant' && l.message?.id) {
-    const day = (s.days[localDay(t)] ??= { output: new Map() });
+    const day = (s.days[localDay(t)] ??= { output: new Map(), hour: new Map() });
     const out = Number(l.message.usage?.output_tokens) || 0;
     day.output.set(l.message.id, Math.max(day.output.get(l.message.id) ?? 0, out));
+    if (!day.hour.has(l.message.id)) day.hour.set(l.message.id, new Date(t).getHours());
   }
   if (l.isSidechain) return s;
 
@@ -116,12 +117,16 @@ export function summarize(s, now = new Date()) {
 export function todayStats(sessions, now = new Date()) {
   const today = localDay(now);
   let n = 0; let messages = 0; let outputTokens = 0;
+  const byHour = new Array(24).fill(0);
   for (const s of sessions) {
     const d = s.days[today];
     if (!d || !d.output.size) continue;
     n += 1;
     messages += d.output.size;
-    for (const v of d.output.values()) outputTokens += v;
+    for (const [id, v] of d.output) {
+      outputTokens += v;
+      byHour[d.hour?.get(id) ?? 0] += v;
+    }
   }
-  return { sessions: n, messages, outputTokens };
+  return { sessions: n, messages, outputTokens, byHour };
 }

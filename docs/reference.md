@@ -26,7 +26,7 @@ State: number of sessions working now. Attributes:
 | `machine` | Label of the reporting machine |
 | `version` | Collector version |
 | `sessions` | Up to 8 of `{ project, title, model, state, text, ctx, last }`; `state` is `working`, `waiting` or `idle` |
-| `today` | `{ sessions, messages, outputTokens, day }` |
+| `today` | `{ sessions, messages, outputTokens, byHour, day }`; `byHour` has 24 output-token totals by local hour (collector 0.2.0+) |
 | `status` | `{ level: ok / partial / major, incidents: [{ name, state }], degraded: [{ name, status }] }` |
 | `sent_at` | When the collector last posted; the page treats more than 3 min as "collector stopped" |
 
