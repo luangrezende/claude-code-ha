@@ -18,7 +18,7 @@ bundled page shows it on a wall tablet, an Echo Show or any browser.
 pass on Ubuntu in CI. Bug reports and ideas go in [issues](https://github.com/luangrezende/claude-code-ha/issues).
 
 **You need:** Home Assistant on your LAN and Node.js 20+ on each PC. The one-command installer is for Windows.
-Setup is clone, add the webhook sensor, run the installer: see [Install](#install).
+Setup is clone, add the webhook sensor, run the installer: see [Quick start](#quick-start).
 
 ## Why not ccusage or Claude Code's own notifications?
 
@@ -50,7 +50,7 @@ keep the same tab open for days.
 
 Not affiliated with Anthropic.
 
-## Install
+## Quick start
 
 No npm dependencies. Home Assistant's webhooks must be reachable from the PC.
 
@@ -59,7 +59,7 @@ git clone https://github.com/luangrezende/claude-code-ha
 cd claude-code-ha
 ```
 
-### Home Assistant
+### Home Assistant setup
 
 1. Generate a webhook id per machine, for example `node -e "console.log(crypto.randomUUID())"`, and add it to
    `secrets.yaml`:
