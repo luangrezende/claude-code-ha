@@ -1,6 +1,6 @@
 {
   "name": "claude-code-ha",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Show your local Claude Code activity and Anthropic service status in Home Assistant.",
   "type": "module",
   "license": "MIT",

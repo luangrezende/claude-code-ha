@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { prepareScreen, combineSensors, compact, hoursOfDay } from '../ha/www/claude-code.js';
+import { prepareScreen, combineSensors, compact, hoursOfDay, modelFamily } from '../ha/www/claude-code.js';
 
 const TZ = 'America/Sao_Paulo';
 // Monday 2026-11-23 16:50 in Sao Paulo
@@ -14,6 +14,18 @@ const TODAY = (n) => ({ sessions: n, messages: n * 10, outputTokens: n * 1000, d
 
 test('compact numbers', () => {
   assert.deepEqual([950, 191002, 1_234_567, 'x'].map(compact), ['950', '191k', '1.2M', '0']);
+});
+
+test('model family picks the colour: opus, sonnet, haiku, fable; anything else is other', () => {
+  assert.deepEqual(['Opus 5.5', 'Sonnet 5.5', 'Haiku 5.5', 'Fable 5.2', 'claude-opus-5-5', '', null, 'gpt-5'].map(modelFamily),
+    ['opus', 'sonnet', 'haiku', 'fable', 'opus', 'other', 'other', 'other']);
+  assert.equal(prepareScreen(sensor({ sessions: [S({ model: 'Sonnet 5.5' })] }), NOW, TZ).sessions[0].family, 'sonnet');
+});
+
+test('session effort with a level from 1 to 5; missing or unknown is null', () => {
+  const t = prepareScreen(sensor({ sessions: ['low', 'medium', 'high', 'xhigh', 'max', 'turbo', undefined].map((effort) => S({ effort })) }), NOW, TZ);
+  assert.deepEqual(t.sessions.map((s) => s.effort), [{ text: 'low', level: 1 }, { text: 'medium', level: 2 },
+    { text: 'high', level: 3 }, { text: 'extra high', level: 4 }, { text: 'max', level: 5 }, null, null]);
 });
 
 test('no sensor yet', () => {

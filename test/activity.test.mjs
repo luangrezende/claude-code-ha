@@ -48,6 +48,13 @@ test('session with a tool in progress', () => {
   );
 });
 
+test('effort comes from the latest reply: perTurnEffort before effort; none, null', () => {
+  assert.equal(summarize(build([user(0), asst(5)]), at(10)).effort, null);
+  assert.equal(summarize(build([user(0), { ...asst(5), effort: 'high' }]), at(10)).effort, 'high');
+  const s = build([user(0), { ...asst(5), effort: 'high' }, { ...asst(8, { id: 'm2' }), effort: 'high', perTurnEffort: 'low' }]);
+  assert.equal(summarize(s, at(10)).effort, 'low');
+});
+
 test('long-running tool shows how many minutes', () => {
   const r = summarize(build([user(0), asst(5, { tool: 'WebSearch' })]), at(5 + 190));
   assert.equal(r.text, 'searching the web · 3 min');

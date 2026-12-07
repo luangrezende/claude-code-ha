@@ -102,12 +102,25 @@ function ctxColor(ctx) {
   return n >= CTX_WARNING ? 'warn' : 'ok';
 }
 
+export function modelFamily(name) {
+  const m = /(opus|sonnet|haiku|fable)/i.exec(String(name ?? ''));
+  return m ? m[1].toLowerCase() : 'other';
+}
+
+const EFFORTS = { low: 'low', medium: 'medium', high: 'high', xhigh: 'extra high', max: 'max' };
+
+function effortOf(e) {
+  const text = EFFORTS[e];
+  return text ? { text, level: Object.keys(EFFORTS).indexOf(e) + 1 } : null;
+}
+
 function prepareSessions(sessions, now, multiMachine) {
   return asList(sessions)
     .filter((s) => s && now - new Date(s.last) <= (s.state === 'waiting' ? SESSION_WAITING_MS : SESSION_ACTIVE_MS))
     .map((s) => ({
       machine: multiMachine ? (s.machine ?? '') : '',
       project: s.project || s.title || 'session', title: s.title ?? '', model: s.model ?? '', state: s.state, text: s.text ?? '',
+      family: modelFamily(s.model), effort: effortOf(s.effort),
       ctxText: compact(s.ctx), ctxColor: ctxColor(s.ctx),
       ctxPct: Math.min(100, Math.round(((Number(s.ctx) || 0) / CTX_WINDOW) * 100)),
     }));

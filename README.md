@@ -10,11 +10,11 @@ A small Node.js collector runs in the background on each PC, reads Claude Code's
 summary to a Home Assistant webhook on your LAN. Home Assistant turns it into `sensor.claude_code_<label>`, and a
 bundled page shows it on a wall tablet, an Echo Show or any browser.
 
-![The bundled page at 960x480: clock, Anthropic status and machines on top; sessions waiting for you, today's totals with output tokens per hour, and the live sessions of two machines](docs/screenshot.png)
+![The bundled page at 960x480: clock, Anthropic status and machines on top; sessions waiting for you, today's totals with output tokens per hour, the current session's model and effort in large type, and the other live sessions of two machines](docs/screenshot.png)
 
 *Sample data from two machines.*
 
-**Status:** early beta (0.2.0, November 2026), actively maintained. I use it every day on Windows; the tests also
+**Status:** early beta (0.3.0, December 2026), actively maintained. I use it every day on Windows; the tests also
 pass on Ubuntu in CI. Bug reports and ideas go in [issues](https://github.com/luangrezende/claude-code-ha/issues).
 
 **You need:** Home Assistant on your LAN and Node.js 20+ on each PC. The one-command installer is for Windows.
@@ -28,18 +28,19 @@ seen from across the room, and it never reads your Claude login.
 
 ## What it shows
 
-- **Now**: each open session with project folder, title, model, a live state (thinking, running command, editing
-  file, question for you, waiting for approval, idle...) and context size with a bar that turns amber from 200k
-  and red from 500k tokens. The header counts sessions working and waiting.
+- **Now**: the most recent session on top, with its model in large type, the reasoning effort (low to max, with a
+  five-step meter) and context size; below it, the other open sessions with project folder, model, effort and a
+  live state (thinking, running command, editing file, question for you, waiting for approval, idle...). Context
+  bars turn amber from 200k and red from 500k tokens. The header counts sessions working and waiting.
 - **Waiting for you**: how many sessions finished a turn or asked something, and the oldest one.
 - **Today**: sessions, replies and output tokens since midnight, plus a bar per hour of output tokens.
 - **Anthropic status**: only when `claude.ai`, the API or Claude Code has an incident or is degraded.
 - **Several PCs**: each machine posts to its own webhook; the page merges them, labels each session and shows
   which machines are reporting.
 
-The page is dark and quiet on purpose: neutral greys, with colour only for state (working, waiting, alerts). It
-reloads itself within a minute when you copy a new version to `<config>/www/`, which matters on kiosk browsers that
-keep the same tab open for days.
+The page is dark, and colour always means something: one colour per model family (Opus violet, Sonnet blue, Haiku
+teal, Fable coral), green for working, amber for waiting and red for alerts. It reloads itself within a minute when
+you copy a new version to `<config>/www/`, which matters on kiosk browsers that keep the same tab open for days.
 
 ## What it does not do
 
@@ -112,8 +113,8 @@ The webhook id works like a password for your sensor: keep it out of git and kee
 `Stop-ScheduledTask ClaudeCodeHA; Start-ScheduledTask ClaudeCodeHA`). There is no self-updater for the collector.
 
 For the page, copy `ha/www/claude-code.html` and `ha/www/claude-code.js` to `<config>/www/` again; open screens
-pick them up within a minute. The per-hour chart needs collector 0.2.0 or later; with an older collector it is
-simply not drawn.
+pick them up within a minute. The per-hour chart needs collector 0.2.0 or later and the effort needs 0.3.0 or later; with an older collector they
+are simply not drawn.
 
 ## Development
 

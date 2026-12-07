@@ -38,7 +38,7 @@ export function toolLabel(name) {
 export const localDay = (d) => new Date(d).toLocaleDateString('sv-SE');
 
 export function newSession(file) {
-  return { file, project: null, title: null, model: null, ctx: 0, last: 0, tail: null, days: {} };
+  return { file, project: null, title: null, model: null, effort: null, ctx: 0, last: 0, tail: null, days: {} };
 }
 
 const basename = (p) => String(p).split(/[\\/]/).filter(Boolean).pop() ?? null;
@@ -69,6 +69,8 @@ export function applyLine(s, l) {
       const u = m.usage;
       if (u) s.ctx = (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0);
       if (m.model && !m.model.startsWith('<')) s.model = m.model;
+      const effort = l.perTurnEffort ?? l.effort;
+      if (typeof effort === 'string' && effort) s.effort = effort;
       const tool = (Array.isArray(m.content) ? m.content : []).filter((c) => c?.type === 'tool_use').at(-1);
       s.tail = { type: 'assistant', stop: m.stop_reason ?? null, tool: tool?.name ?? null };
     }
@@ -109,7 +111,7 @@ export function summarize(s, now = new Date()) {
     state = 'working'; text = u.type === 'user' ? 'thinking' : 'writing';
   }
   return {
-    project: s.project, title: s.title, model: s.model ? modelName(s.model) : null,
+    project: s.project, title: s.title, model: s.model ? modelName(s.model) : null, effort: s.effort ?? null,
     state, text, ctx: s.ctx, last: new Date(s.last).toISOString(),
   };
 }
